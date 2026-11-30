@@ -2,7 +2,7 @@
 ## Title: Twintop QOL
 ## Author: Twintop
 ## X-AuthorServer: Frostmourne-US/OCE
-## Version: 1.0.5
+## Version: 1.0.4a
 ## X-ReleaseType: release
 ## X-ReleaseDate: 2026-11-30
 ## SavedVariables: TwintopQOLSaved

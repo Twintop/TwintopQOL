@@ -3,7 +3,7 @@ local _, TwintopQOL = ...
 -- Changelog shown by the News window (News.lua renders it). Markdown; newest release first.
 TwintopQOL.NewsContent = [====[
 
-# 1.0.5-release (2026-11-30)
+# 1.0.4a-release (2026-11-30)
 ## General
 - TOC update for retail patch 12.1.7.
 
