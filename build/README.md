@@ -38,7 +38,8 @@ baseline only a warning that can't be fixed in code.
 
 Before tagging, stamp `## Version:` and `## X-ReleaseDate:` in `TwintopQOL.toc` and add the release's section
 to the top of `NewsContent.lua`; the packager rewrites none of them. Then push a tag whose version matches the
-TOC: `1.0.0-release`, `1.0.0-beta01`, or `1.0.0-alpha01`.
+TOC: `1.0.0-release`, `1.0.0-beta01`, or `1.0.0-alpha01`. The version can end in one lowercase letter
+(`1.0.0a-release`).
 
 The workflow in `.github\workflows\release.yml` runs the checks in `checks.yml`, stages the zip with
 `stage.ps1` as a workflow artifact, and hands the checkout to the BigWigs packager. The packager builds the
