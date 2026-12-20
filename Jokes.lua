@@ -760,7 +760,7 @@ end
 function TwintopQOL.Jokes:Init()
     -- Wipe jokes used to ride on silly mode, so an existing save keeps whatever it had.
     if TwintopQOLSaved.jokesConfig == nil then
-        TwintopQOLSaved.jokesConfig = { enabled = TwintopQOLSaved.sillyEnabled == true }
+        TwintopQOLSaved.jokesConfig = { enabled = TwintopQOLSaved.sillyEnabled == true or TwintopQOL:GetNewFeatureDefault() }
     end
 
     local config = TwintopQOLSaved.jokesConfig

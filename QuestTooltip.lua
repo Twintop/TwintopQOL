@@ -678,7 +678,7 @@ function TwintopQOL.QuestTooltip:Init()
     end
     local config = TwintopQOLSaved.questTooltip
     if config.enabled == nil then
-        config.enabled = false
+        config.enabled = TwintopQOL:GetNewFeatureDefault()
     end
     -- With the tooltip on, every part of it shows until it's turned off.
     if config.show == nil then

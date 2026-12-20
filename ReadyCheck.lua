@@ -28,7 +28,7 @@ end
 function TwintopQOL.ReadyCheck:Init()
     -- The ready check response used to be silly mode, so an existing save keeps whatever it had.
     if TwintopQOLSaved.readyCheck == nil then
-        TwintopQOLSaved.readyCheck = { enabled = TwintopQOLSaved.sillyEnabled == true }
+        TwintopQOLSaved.readyCheck = { enabled = TwintopQOLSaved.sillyEnabled == true or TwintopQOL:GetNewFeatureDefault() }
     end
 
     local config = TwintopQOLSaved.readyCheck

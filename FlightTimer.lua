@@ -538,12 +538,12 @@ end
 function TwintopQOL.FlightTimer:Init()
     TwintopQOLSaved.flightTimer = TwintopQOLSaved.flightTimer or {}
     local config = TwintopQOLSaved.flightTimer
-    -- Off until the player turns it on, like every feature.
+    -- Off until the player turns it on, like every feature, unless they've asked for new features to start out on.
     if config.showBar == nil then
-        config.showBar = false
+        config.showBar = TwintopQOL:GetNewFeatureDefault()
     end
     if config.showTooltips == nil then
-        config.showTooltips = false
+        config.showTooltips = TwintopQOL:GetNewFeatureDefault()
     end
     if config.locked == nil then
         config.locked = false

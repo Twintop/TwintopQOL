@@ -18,6 +18,7 @@ local channelLabels = {
 ---@param panel Frame
 local function BuildPage(panel)
     local readyCheck = TwintopQOLSaved.readyCheck
+    local general = TwintopQOLSaved.general
 
     local titleText = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     titleText:SetPoint("TOPLEFT", 0, 0)
@@ -71,6 +72,19 @@ local function BuildPage(panel)
         end
     end)
 
+    -- New features
+    yCoord = yCoord - 50
+    local newFeaturesHeader = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    newFeaturesHeader:SetPoint("TOPLEFT", 0, yCoord)
+    newFeaturesHeader:SetText(L["GeneralNewFeaturesHeader"])
+
+    yCoord = yCoord - 20
+    local autoEnableCheckbox = TwintopQOL.Window:CreateCheckButton(panel, "TwintopQOLAutoEnableNewFeatures", L["GeneralAutoEnableNewFeatures"], 0, yCoord)
+    autoEnableCheckbox.tooltip = L["GeneralAutoEnableNewFeaturesTooltip"]
+    autoEnableCheckbox:SetScript("OnClick", function(self)
+        general.autoEnableNewFeatures = self:GetChecked()
+    end)
+
     local function RefreshResponseControls()
         responseBox:SetEnabled(readyCheck.enabled)
         channelDropdown:SetEnabled(readyCheck.enabled)
@@ -99,6 +113,7 @@ local function BuildPage(panel)
         responseBox:SetCursorPosition(0)
         channelDropdown:GenerateMenu()
         RefreshResponseControls()
+        autoEnableCheckbox:SetChecked(general.autoEnableNewFeatures)
     end)
 end
 

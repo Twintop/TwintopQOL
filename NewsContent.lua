@@ -3,7 +3,11 @@ local _, TwintopQOL = ...
 -- Changelog shown by the News window (News.lua renders it). Markdown; newest release first.
 TwintopQOL.NewsContent = [====[
 
-# 1.0.5-release (2026-12-20)
+# 1.1.0-release (2026-12-20)
+
+## General
+
+- New option on the General page: Automatically enable new features. With it on, a feature that arrives in a later update starts out turned on. It's off by default, and the features you already have keep their settings.
 
 ## Quest Tracker Tooltips
 

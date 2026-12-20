@@ -25,6 +25,13 @@ function TwintopQOL:Print(msg)
     print(string.format(L["ChatMessage"], msg))
 end
 
+---Whether a feature this player has never had a setting for starts out on. Every feature is off until the player turns
+---it on, unless they've asked for new features to be turned on as they arrive.
+---@return boolean
+function TwintopQOL:GetNewFeatureDefault()
+    return TwintopQOLSaved ~= nil and TwintopQOLSaved.general ~= nil and TwintopQOLSaved.general.autoEnableNewFeatures == true
+end
+
 local URL_POPUP = "TWINTOPQOL_URL"
 
 StaticPopupDialogs[URL_POPUP] = {
@@ -146,6 +153,11 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
             TwintopQOLSaved.news.enabled = true
         end
         TwintopQOLSaved.news.lastUpdate = TwintopQOLSaved.news.lastUpdate or ""
+        -- Before the features: each one's Init asks whether a feature new to this player starts out on.
+        TwintopQOLSaved.general = TwintopQOLSaved.general or {}
+        if TwintopQOLSaved.general.autoEnableNewFeatures == nil then
+            TwintopQOLSaved.general.autoEnableNewFeatures = false
+        end
         TwintopQOL.ReadyCheck:Init()
         TwintopQOL.QuestTooltip:Init()
         TwintopQOL.Jokes:Init()

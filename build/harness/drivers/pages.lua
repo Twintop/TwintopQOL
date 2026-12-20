@@ -513,6 +513,65 @@ local function CheckJokeChannels(ctx)
 	return failures
 end
 
+---Checks the General page's Automatically enable new features: off to start with, and once on, a feature with no saved
+---setting starts out on while one that has a setting keeps it.
+---@param ctx table
+---@return number failures
+local function CheckNewFeatures(ctx)
+	local ns = ctx.ns
+	local saved = _G.TwintopQOLSaved
+	local failures = 0
+
+	---Clicks the page's checkbox as checked or not; the stub checkbox itself is never checked.
+	local function SetAutoEnable(checked)
+		local checkbox = _G["TwintopQOLAutoEnableNewFeatures"]
+		checkbox.GetChecked = function() return checked end
+		Click("TwintopQOLAutoEnableNewFeatures")
+		checkbox.GetChecked = nil
+	end
+
+	---Forgets the settings of features as if they were new to this player, and fills them in again.
+	local function MeetFeatures()
+		saved.questTooltip = nil
+		saved.readyCheck = nil
+		saved.jokesConfig = nil
+		saved.flightTimer.showTooltips = nil
+		ns.QuestTooltip:Init()
+		ns.ReadyCheck:Init()
+		ns.Jokes:Init()
+		ns.FlightTimer:Init()
+	end
+
+	failures = failures + Check("new features aren't turned on automatically to start with", function()
+		assert(saved.general.autoEnableNewFeatures == false, "Automatically enable new features starts on")
+		ns.Window:Show("generalGeneral")
+		MeetFeatures()
+		assert(saved.questTooltip.enabled == false and saved.readyCheck.enabled == false and saved.jokesConfig.enabled == false
+			and saved.flightTimer.showTooltips == false, "a new feature started on")
+	end)
+
+	failures = failures + Check("Automatically enable new features turns new features on and leaves the rest", function()
+		SetAutoEnable(true)
+		assert(saved.general.autoEnableNewFeatures == true, "checking it didn't save")
+		-- The features met above have their settings now, and keep them.
+		ns.QuestTooltip:Init()
+		ns.ReadyCheck:Init()
+		assert(saved.questTooltip.enabled == false and saved.readyCheck.enabled == false, "a feature with a setting was turned on")
+		MeetFeatures()
+		assert(saved.questTooltip.enabled == true, "quest tooltips didn't start on")
+		assert(saved.readyCheck.enabled == true, "the ready check response didn't start on")
+		assert(saved.jokesConfig.enabled == true, "wipe jokes didn't start on")
+		assert(saved.flightTimer.showTooltips == true, "flight tooltips didn't start on")
+
+		SetAutoEnable(false)
+		assert(saved.general.autoEnableNewFeatures == false, "unchecking it didn't save")
+		MeetFeatures()
+		assert(saved.questTooltip.enabled == false and saved.flightTimer.showTooltips == false, "a new feature started on with it off")
+	end)
+
+	return failures
+end
+
 ---Hovers quests in retail's tracker, checking what the tooltip shows solo, in a group, with the setting off, and
 ---once a missing item arrives.
 ---@param ctx table The driver context.
@@ -760,6 +819,7 @@ function driver.afterEvents(ctx)
 	failures = failures + CheckFlightTimer(ctx)
 	failures = failures + CheckTimerBar(ctx)
 	failures = failures + CheckQuestTooltips(ctx)
+	failures = failures + CheckNewFeatures(ctx)
 
 	return failures
 end

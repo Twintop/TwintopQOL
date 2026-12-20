@@ -27,6 +27,7 @@ A grab-bag of quality-of-life (and silly) things for World of Warcraft. Tell you
 ### General
 
 - Ready check response: when you answer "ready" to a ready check, sends a message to the channel you pick: say (the default), yell, raid, raid warning, party, or emote. "Yes chef!" by default, or type your own. Turn it on in the General page.
+- Automatically enable new features: every feature is off until you turn it on. With this checked, a feature that arrives in a later update starts out on instead. Off by default, and it doesn't change the features you already have.
 
 ### Quest Tracker Tooltips
 
