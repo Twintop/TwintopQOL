@@ -40,9 +40,11 @@ Localization\LocalizationPost.lua
 Core.lua
 Window.lua
 ReadyCheck.lua
+QuestTooltip.lua
 General.lua
 FlightTimer.lua
 FlightTimerConfig.lua
+QuestTooltipConfig.lua
 Jokes.lua
 JokesConfig.lua
 JokesEditor.lua

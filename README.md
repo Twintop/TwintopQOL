@@ -28,6 +28,18 @@ A grab-bag of quality-of-life (and silly) things for World of Warcraft. Tell you
 
 - Ready check response: when you answer "ready" to a ready check, sends a message to the channel you pick: say (the default), yell, raid, raid warning, party, or emote. "Yes chef!" by default, or type your own. Turn it on in the General page.
 
+### Quest Tracker Tooltips
+
+Hover a quest's title in the quest tracker for a tooltip with the zone it takes place in and what it rewards. It's off until you turn it on in the Quest Tracker Tooltips page under General.
+
+- Shows the quest's zone, experience, money, reputation gains and losses, the items you'll receive, and the items you choose from.
+- The zone's name is green when you're already in it; you can pick another color on the same page.
+- A quest that takes place in a dungeon, raid, battleground, scenario, or delve gets that icon beside its zone, as in the quest log.
+- Classic Era and The Burning Crusade Classic can't tell an addon a quest's reputation, so it's left out there.
+- Choose which of those the tooltip shows on the same page.
+- In a group, the details go under the party's progress that the tracker already shows.
+- On Classic Era and The Burning Crusade Classic, hovering anywhere on a tracked quest works, objectives included.
+
 ### Flight Timer
 
 Times every flight you take from a flight master, so the next time you fly that route you know how long is left. It's off until you turn on the bar, the tooltips, or both, on the Flight Timer page under General (flights are timed while either is on).
