@@ -3,6 +3,21 @@ local _, TwintopQOL = ...
 -- Changelog shown by the News window (News.lua renders it). Markdown; newest release first.
 TwintopQOL.NewsContent = [====[
 
+# 1.0.5-release (2026-12-20)
+
+## Quest Tracker Tooltips
+
+New: hover a quest's title in the quest tracker for a tooltip with where it takes place and what it rewards. It's off until you turn it on in the Quest Tracker Tooltips page under General.
+
+- Shows the quest's zone, experience, money, reputation gains and losses, the items you'll receive, and the items you choose from.
+- Pick which of those show with the checkboxes on the same page.
+- The zone's name is green when you're already there. You can pick another color on the same page.
+- A quest that takes place in a dungeon, raid, battleground, scenario, or delve gets that icon beside its zone, as in the quest log.
+- In a group, the details go under the party's progress that the game already shows.
+- On Classic Era and The Burning Crusade Classic, hover anywhere on a quest in the tracker. Those versions of the game can't tell a quest's reputation, so it's left out there.
+
+---
+
 # 1.0.4a-release (2026-11-30)
 ## General
 - TOC update for retail patch 12.1.7.
