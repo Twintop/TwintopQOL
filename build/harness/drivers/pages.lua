@@ -543,8 +543,14 @@ local function CheckQuestTooltips(ctx)
 			assert(_G.TwintopQOLSaved.questTooltip.show[part] == true, part .. " doesn't start shown")
 			assert(_G["TwintopQOLQuestTooltipShow_" .. part], "no checkbox for " .. part)
 		end
+		-- The stub checkbox is never checked, so this one is made to say it was just checked.
+		local enabled = _G["TwintopQOLQuestTooltipEnabled"]
+		enabled.GetChecked = function() return true end
 		Click("TwintopQOLQuestTooltipEnabled")
-		assert(_G.TwintopQOLSaved.questTooltip.enabled == false, "the stub checkbox isn't checked, so this turns it off")
+		enabled.GetChecked = nil
+		assert(_G.TwintopQOLSaved.questTooltip.enabled == true, "checking Enabled didn't turn quest tooltips on")
+		Click("TwintopQOLQuestTooltipEnabled")
+		assert(_G.TwintopQOLSaved.questTooltip.enabled == false, "unchecking Enabled didn't turn quest tooltips off")
 		ns.QuestTooltip:SetEnabled(true)
 		assert(_G.TwintopQOLSaved.questTooltip.enabled == true, "SetEnabled didn't save")
 	end)
@@ -598,7 +604,17 @@ local function CheckQuestTooltips(ctx)
 		quests.playerMapId = 37
 		quests.HoverBlock(quests.DUNGEON)
 		assert(not quests.IsZoneHighlighted(), "the dungeon is highlighted from the zone outside it")
+		-- Another zone of the same name, on a map of its own.
 		quests.playerMapId = 1
+		quests.playerZone = "Elwynn Forest"
+		quests.HoverBlock(quests.FULL)
+		assert(not quests.IsZoneHighlighted(), "the zone is highlighted from another zone of its name")
+		-- With no map to go by, the name decides it.
+		quests.playerMapId = nil
+		quests.HoverBlock(quests.FULL)
+		assert(quests.IsZoneHighlighted(), "the zone isn't highlighted by name when the player's map is unknown")
+		quests.playerMapId = 1
+		quests.playerZone = "Stormwind City"
 		quests.HoverBlock(quests.BARE)
 		assert(not quests.IsZoneHighlighted(), "the quest log header's zone is highlighted from somewhere else")
 		quests.playerZone = "Dun Morogh"
@@ -623,7 +639,13 @@ local function CheckQuestTooltips(ctx)
 		Has(text, "Lost in Transit", "Money: 100c", "You will receive:", ns.Localization["RetrievingItemInfo"])
 		assert(quests.requested == quests.SLOW, "didn't ask for the quest's reward data")
 		quests.LoadSlowItem()
-		assert(ctx.stubs.fireEvents("GET_ITEM_INFO_RECEIVED:1;true", ctx.addonName) == 0, "the event failed")
+		-- Other items arriving, however many, aren't this tooltip's and don't use up its tries.
+		for _ = 1, 20 do
+			assert(ctx.stubs.fireEvents("GET_ITEM_INFO_RECEIVED:1;true", ctx.addonName) == 0, "the event failed")
+		end
+		text = quests.GetTooltip()
+		assert(text and not text:find("Misplaced Parcel", 1, true), "another item's arrival built the tooltip again: " .. tostring(text))
+		assert(ctx.stubs.fireEvents("GET_ITEM_INFO_RECEIVED:555;true", ctx.addonName) == 0, "the event failed")
 		text = quests.GetTooltip()
 		Has(text, "Lost in Transit", "Misplaced Parcel")
 		assert(_G.GameTooltip:GetOwner() == block, "the tooltip moved off the quest")
@@ -632,6 +654,28 @@ local function CheckQuestTooltips(ctx)
 		_G.GameTooltip:SetOwner(block, "ANCHOR_NONE")
 		ctx.stubs.fireEvents("QUEST_LOG_UPDATE", ctx.addonName)
 		assert(quests.GetTooltip() == "", "a finished tooltip was built again: " .. tostring(quests.GetTooltip()))
+	end)
+
+	failures = failures + Check("quest tooltip fills in a late item under the party's progress", function()
+		quests.UnloadSlowItem()
+		local text = quests.HoverBlock(quests.SLOW, true)
+		Has(text, "Party progress", ns.Localization["RetrievingItemInfo"])
+		quests.LoadSlowItem()
+		ctx.stubs.fireEvents("GET_ITEM_INFO_RECEIVED:555;true", ctx.addonName)
+		text = quests.GetTooltip()
+		Has(text, "Party progress |   | Zone: Dun Morogh | Money: 100c", "Misplaced Parcel")
+		assert(text and select(2, text:gsub("Party progress", "")) == 1, "the party's progress is there twice: " .. tostring(text))
+	end)
+
+	failures = failures + Check("quest tooltip shows up once a quest with nothing to show gets its rewards", function()
+		local text, block = quests.HoverBlock(quests.LATE)
+		assert(text == nil, "showed a tooltip with nothing in it: " .. tostring(text))
+		assert(quests.requested == quests.LATE, "didn't ask for the quest's reward data")
+		quests.LoadLateRewards()
+		ctx.stubs.fireEvents("QUEST_LOG_UPDATE", ctx.addonName)
+		text = quests.GetTooltip()
+		assert(text == "Sealed Orders | Money: 250c", "the tooltip reads " .. tostring(text))
+		assert(_G.GameTooltip:GetOwner() == block, "the tooltip isn't on the quest")
 	end)
 
 	failures = failures + Check("quest tooltip shows only the parts left on", function()

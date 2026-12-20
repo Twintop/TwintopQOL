@@ -4,13 +4,15 @@
 local quests = {}
 
 -- Retail quests by ID. FULL has every kind of reward; BARE has only the quest log header it's filed under; SLOW's item
--- has no name until quests.LoadSlowItem; HIDDEN is one the client says not to show the rewards of, and a raid quest.
+-- (item 555) has no name until quests.LoadSlowItem; HIDDEN is one the client says not to show the rewards of, and a raid quest.
 quests.FULL = 101
 quests.BARE = 102
 quests.SLOW = 103
 quests.HIDDEN = 104
 -- One that takes place on the first floor of a dungeon.
 quests.DUNGEON = 105
+-- One with nothing to show until quests.LoadLateRewards.
+quests.LATE = 106
 
 local FACTIONS = { [72] = "Stormwind", [68] = "Undercity", [2600] = "The Severed Threads", [2601] = "Council of Dornogal" }
 -- Currency 3000 turns into reputation with faction 2601; 3001 is an ordinary currency.
@@ -28,7 +30,8 @@ local RETAIL = {
 	},
 	[quests.BARE] = { title = "A Quiet Word" },
 	[quests.DUNGEON] = { title = "Quell the Uprising", mapId = 39 },
-	[quests.SLOW] = { title = "Lost in Transit", money = 100, items = { { nil, 134400, 1, nil } }, noRewardData = true },
+	[quests.SLOW] = { title = "Lost in Transit", money = 100, items = { { nil, 134400, 1, nil, nil, 555 } }, noRewardData = true },
+	[quests.LATE] = { title = "Sealed Orders", noRewardData = true },
 	[quests.HIDDEN] = { title = "What's in the Box?", mapId = 37, xp = { 900, 900 }, hidden = true, tag = { 62, "Raid" } },
 }
 -- Retail's quest log: a header, then its quests.
@@ -171,7 +174,7 @@ function quests.InstallRetail()
 	G.GetQuestLogRewardXP = function(questId) return unpack(RETAIL[questId].xp or { 0, 0 }) end
 	G.GetQuestLogRewardMoney = function(questId) return RETAIL[questId].money or 0 end
 	G.GetNumQuestLogRewards = function(questId) return #(RETAIL[questId].items or {}) end
-	G.GetQuestLogRewardInfo = function(index, questId) return unpack(RETAIL[questId].items[index], 1, 4) end
+	G.GetQuestLogRewardInfo = function(index, questId) return unpack(RETAIL[questId].items[index], 1, 6) end
 	G.GetNumQuestLogChoices = function(questId) return #(RETAIL[questId].choices or {}) end
 	G.GetQuestLogChoiceInfo = function(index, questId) return unpack(RETAIL[questId].choices[index], 1, 4) end
 end
@@ -184,7 +187,10 @@ end
 ---@return table block The quest's block.
 function quests.HoverBlock(questId, inGroup)
 	local G = _G --[[@as table<string, any>]]
-	local block = CreateFrame("Frame")
+	local block = CreateFrame("Frame") --[[@as table]]
+	-- The title is the part of a block that's hovered.
+	block.HeaderButton = CreateFrame("Button", nil, block)
+	block.HeaderButton.IsMouseOver = function() return true end
 	tooltipShown = false
 	tooltipLines = {}
 	if inGroup then
@@ -215,8 +221,20 @@ end
 
 ---Gives SLOW's item its name, as the server sending the item does.
 function quests.LoadSlowItem()
-	RETAIL[quests.SLOW].items[1] = { "Misplaced Parcel", 134400, 1, 1 }
+	RETAIL[quests.SLOW].items[1] = { "Misplaced Parcel", 134400, 1, 1, true, 555 }
 	RETAIL[quests.SLOW].noRewardData = nil
+end
+
+---Takes SLOW's item's name away again.
+function quests.UnloadSlowItem()
+	RETAIL[quests.SLOW].items[1] = { nil, 134400, 1, nil, nil, 555 }
+	RETAIL[quests.SLOW].noRewardData = true
+end
+
+---Gives LATE its rewards, as the server sending its reward data does.
+function quests.LoadLateRewards()
+	RETAIL[quests.LATE].money = 250
+	RETAIL[quests.LATE].noRewardData = nil
 end
 
 ---Installs the Classic clients' quest log, its tracker frame and lines, and the reward functions, which read the
@@ -289,6 +307,25 @@ function quests.GetOverlays()
 		end
 	end
 	return overlays
+end
+
+---Redraws the Classic tracker and reads which of its lines the frame over one of its quests runs between.
+---@param position number The quest's place among the quests the tracker shows.
+---@return number? first The line its top is on.
+---@return number? last The line its bottom is on.
+function quests.GetOverlayLines(position)
+	local G = _G --[[@as table<string, any>]]
+	local overlay = assert(quests.GetOverlays()[position], "no frame over quest " .. position .. " of the tracker")
+	local anchors = {}
+	overlay.SetPoint = function(_, point, relativeTo) anchors[point] = relativeTo end
+	G.QuestWatch_Update()
+	overlay.SetPoint = nil
+	local first, last
+	for line = 1, 30 do
+		if G["QuestWatchLine" .. line] == anchors.TOPLEFT then first = line end
+		if G["QuestWatchLine" .. line] == anchors.BOTTOMLEFT then last = line end
+	end
+	return first, last
 end
 
 ---Redraws the Classic tracker and hovers the frame over one of its quests.

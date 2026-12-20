@@ -845,7 +845,8 @@ function M.install(opts)
 	local isTbc = interfaceVersion >= 20000 and interfaceVersion < 30000
 	if (interfaceVersion >= 11300 and interfaceVersion < 16000) or isTbc then
 		G.WOW_PROJECT_ID = isTbc and G.WOW_PROJECT_BURNING_CRUSADE_CLASSIC or G.WOW_PROJECT_CLASSIC
-		for _, name in ipairs({ "C_ClassTalents", "GetUnitChargedPowerPoints", "LocalizedClassList", "COMBO_POINTS_POWER", "MirrorTimerContainer" }) do
+		for _, name in ipairs({ "C_ClassTalents", "GetUnitChargedPowerPoints", "LocalizedClassList", "COMBO_POINTS_POWER", "MirrorTimerContainer",
+			"GetNumQuestLogRewardFactions", "GetQuestLogRewardFactionInfo" }) do
 			G[name] = nil
 			absentGlobals[name] = true
 		end

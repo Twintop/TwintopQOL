@@ -37,10 +37,21 @@ TwintopQOL.QuestTooltip.HasReputation = GetNumQuestLogRewardFactions ~= nil
 ---@field items TwintopQOL.QuestRewardItem[]
 ---@field choices TwintopQOL.QuestRewardItem[]
 ---@field pending boolean? Some of it hasn't arrived from the server yet.
+---@field pendingItems table<number, boolean> The items whose names haven't arrived, by item ID.
+---@field pendingAnyItem boolean? An item whose name hasn't arrived didn't say which item it is.
 
 -- A tooltip still waiting on reward data: the frame it's on, the function that builds it again, and how many times it
 -- has been built again.
----@type { owner: Frame, refresh: fun(refreshes: number), refreshes: number }?
+---@class TwintopQOL.QuestTooltipHover
+---@field owner Frame The frame the tooltip is on.
+---@field over Frame The frame the mouse is over while the quest is hovered.
+---@field shown boolean Whether the tooltip is up; with nothing to show yet, it isn't.
+---@field refresh fun(refreshes: number) Builds the tooltip again, given how many times that makes.
+---@field refreshes number
+---@field items table<number, boolean> The items it's waiting on, by item ID.
+---@field anyItem boolean? It's waiting on an item it can't tell from others.
+
+---@type TwintopQOL.QuestTooltipHover?
 local hover
 -- The zone's color when the player is in it, until they pick another: the game's green.
 local DEFAULT_IN_ZONE_COLOR = { r = 0.1, g = 1, b = 0.1 }
@@ -66,7 +77,7 @@ end
 
 ---@return TwintopQOL.QuestDetails
 local function NewDetails()
-    return { xp = 0, money = 0, reputations = {}, items = {}, choices = {} }
+    return { xp = 0, money = 0, reputations = {}, items = {}, choices = {}, pendingItems = {} }
 end
 
 ---The quest ID to pass a reward function, or nothing at all for the quest selected in the quest log. The older clients'
@@ -81,16 +92,21 @@ end
 
 ---@param details TwintopQOL.QuestDetails
 ---@param count number?
----@param getInfo fun(index: number, questId: number?): string?, (string|number)?, number?, number?
+---@param getInfo fun(index: number, questId: number?): string?, (string|number)?, number?, number?, boolean?, number?
 ---@param questId number?
 ---@return TwintopQOL.QuestRewardItem[]
 local function ReadItems(details, count, getInfo, questId)
     local items = {}
     for i = 1, count or 0 do
-        local name, texture, quantity, quality = getInfo(i, QuestArg(questId))
+        local name, texture, quantity, quality, _, itemId = getInfo(i, QuestArg(questId))
         if name == nil or name == "" then
             name = nil
             details.pending = true
+            if itemId then
+                details.pendingItems[itemId] = true
+            else
+                details.pendingAnyItem = true
+            end
         end
         items[#items + 1] = { name = name, texture = texture, count = quantity or 1, quality = quality }
     end
@@ -141,7 +157,7 @@ local function ReadZoneTag(details, questId)
     local tagId, tagName
     if C_QuestLog and C_QuestLog.GetQuestTagInfo then
         local info = C_QuestLog.GetQuestTagInfo(questId)
-        if info then
+        if type(info) == "table" then
             tagId, tagName = info.tagID, info.tagName
         end
     end
@@ -229,7 +245,7 @@ local function ReadSelectedReputation(details, seen)
     end
 end
 
----Whether the player is in a zone, going by its name: the zone they're in, or the part of it the minimap names.
+---Whether the player is in a zone, going by its name, under either of the names the client has for where they are.
 ---@param zone string
 ---@return boolean
 local function IsPlayerInZone(zone)
@@ -242,11 +258,11 @@ local MAP_TYPE_MICRO = 5
 ---Whether the player is on a map: on that very map, on another floor of the same dungeon or raid, or in a cave of that
 ---zone. A dungeon or raid doesn't count as part of the zone its entrance is in, nor a zone as part of its continent.
 ---@param mapId number
----@return boolean
+---@return boolean? onMap Nil when the client can't say which map the player is on.
 local function IsPlayerOnMap(mapId)
     local playerMapId = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     if not playerMapId or playerMapId <= 0 then
-        return false
+        return nil
     elseif playerMapId == mapId then
         return true
     end
@@ -281,7 +297,12 @@ local function GetQuestZone(questId)
     if mapId and mapId > 0 then
         local mapInfo = C_Map.GetMapInfo(mapId)
         if mapInfo and mapInfo.name and mapInfo.name ~= "" then
-            return mapInfo.name, IsPlayerOnMap(mapId) or IsPlayerInZone(mapInfo.name)
+            -- Zones share names (there are two Nagrands), so the name only decides it when the map can't.
+            local onMap = IsPlayerOnMap(mapId)
+            if onMap == nil then
+                onMap = IsPlayerInZone(mapInfo.name)
+            end
+            return mapInfo.name, onMap
         end
     end
 
@@ -357,14 +378,16 @@ local function ReadLogEntry(logIndex)
     if questId and C_QuestLog and C_QuestLog.ShouldShowQuestRewards and not C_QuestLog.ShouldShowQuestRewards(questId) then
         return title, details
     end
-    if not ShowsRewards(show) and not show.reputation then
+    -- Reputation only counts on a client that can be asked for it.
+    local readsReputation = show.reputation and GetNumQuestLogRewardFactions ~= nil
+    if not ShowsRewards(show) and not readsReputation then
         return title, details
     end
 
     local selected = GetQuestLogSelection()
     SelectQuestLogEntry(logIndex)
     ReadRewards(details, show)
-    if show.reputation then
+    if readsReputation then
         ReadSelectedReputation(details)
     end
     SelectQuestLogEntry(selected or 0)
@@ -460,13 +483,18 @@ end
 
 ---Keeps a tooltip that's missing reward data, so it's built again when the data arrives.
 ---@param owner Frame
+---@param over Frame The frame the mouse is over while the quest is hovered.
+---@param shown boolean Whether the tooltip is up; with nothing to show yet, it isn't.
 ---@param details TwintopQOL.QuestDetails
 ---@param refresh fun(refreshes: number) Builds it again, given how many times that makes.
 ---@param refreshes number? How many times it has been built again so far.
-local function TrackHover(owner, details, refresh, refreshes)
+local function TrackHover(owner, over, shown, details, refresh, refreshes)
     refreshes = refreshes or 0
     if details.pending and refreshes < MAX_REFRESHES then
-        hover = { owner = owner, refresh = refresh, refreshes = refreshes }
+        hover = {
+            owner = owner, over = over, shown = shown, refresh = refresh, refreshes = refreshes,
+            items = details.pendingItems, anyItem = details.pendingAnyItem
+        }
     else
         hover = nil
     end
@@ -483,6 +511,9 @@ local function ShowBlockTooltip(block, questId, isGroup, refreshes)
     if not IsEnabled() or type(questId) ~= "number" then return end
 
     local details = ReadQuest(questId)
+    local function Refresh(count)
+        ShowBlockTooltip(block, questId, isGroup, count)
+    end
     if isGroup then
         if refreshes then
             -- Blizzard's part again, as QuestObjectiveTrackerMixin:OnBlockHeaderEnter does it.
@@ -498,16 +529,19 @@ local function ShowBlockTooltip(block, questId, isGroup, refreshes)
             AddDetails(details)
         end
     else
-        if not HasDetails(details) then return end
+        if not HasDetails(details) then
+            -- Nothing to show yet, but its rewards may still be on their way. Only the title is hovered.
+            local header = (block --[[@as table]]).HeaderButton
+            TrackHover(block, header or block, false, details, Refresh, refreshes)
+            return
+        end
         OwnTooltip(block)
         GameTooltip:AddLine(C_QuestLog.GetTitleForQuestID(questId) or "")
         AddDetails(details)
     end
     GameTooltip:Show()
 
-    TrackHover(block, details, function(count)
-        ShowBlockTooltip(block, questId, isGroup, count)
-    end, refreshes)
+    TrackHover(block, block, true, details, Refresh, refreshes)
 end
 
 ---A frame over one quest's lines in the old tracker.
@@ -523,15 +557,20 @@ local function ShowWatchTooltip(overlay, refreshes)
     if not IsEnabled() or not logIndex then return end
 
     local title, details = ReadLogEntry(logIndex)
-    if not title or not HasDetails(details) then return end
+    if not title then return end
+    local function Refresh(count)
+        ShowWatchTooltip(overlay, count)
+    end
+    if not HasDetails(details) then
+        TrackHover(overlay, overlay, false, details, Refresh, refreshes)
+        return
+    end
     OwnTooltip(overlay)
     GameTooltip:AddLine(title)
     AddDetails(details)
     GameTooltip:Show()
 
-    TrackHover(overlay, details, function(count)
-        ShowWatchTooltip(overlay, count)
-    end, refreshes)
+    TrackHover(overlay, overlay, true, details, Refresh, refreshes)
 end
 
 -- The frames over the old tracker's quests, in the order it lists them.
@@ -614,11 +653,20 @@ end
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("QUEST_LOG_UPDATE")
 eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-eventFrame:SetScript("OnEvent", function()
+eventFrame:SetScript("OnEvent", function(_, event, itemId)
     if not hover then return end
+    -- Items arrive for the whole interface; only this tooltip's are a reason to build it again.
+    if event == "GET_ITEM_INFO_RECEIVED" and not hover.anyItem and not hover.items[itemId] then return end
+
     local waiting = hover
     hover = nil
-    if GameTooltip:IsShown() and GameTooltip:GetOwner() == waiting.owner then
+    local hovered
+    if waiting.shown then
+        hovered = GameTooltip:IsShown() and GameTooltip:GetOwner() == waiting.owner
+    else
+        hovered = waiting.over:IsMouseOver()
+    end
+    if hovered then
         waiting.refresh(waiting.refreshes + 1)
     end
 end)

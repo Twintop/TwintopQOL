@@ -153,6 +153,11 @@ function driver.afterEvents(ctx)
 		assert(#overlays == 2, "expected 2 hoverable quests, got " .. #overlays)
 		assert(overlays[1].logIndex == quests.WOLVES and overlays[2].logIndex == quests.MILITIA,
 			"the frames are over quests " .. tostring(overlays[1].logIndex) .. " and " .. tostring(overlays[2].logIndex))
+		-- A title line and a line per objective each: two objectives, then one.
+		local first, last = quests.GetOverlayLines(1)
+		assert(first == 1 and last == 3, "the first quest's frame runs from line " .. tostring(first) .. " to " .. tostring(last))
+		first, last = quests.GetOverlayLines(2)
+		assert(first == 4 and last == 5, "the second quest's frame runs from line " .. tostring(first) .. " to " .. tostring(last))
 	end)
 
 	failures = failures + Check("quest tooltip shows the zone and rewards", function()
@@ -177,6 +182,8 @@ function driver.afterEvents(ctx)
 		for _, part in ipairs(ns.QuestTooltip.PARTS) do
 			show[part] = false
 		end
+		-- Reputation has no checkbox on this client and stays on, but there's no asking for it.
+		show.reputation = true
 		quests.selections = {}
 		assert(quests.HoverWatch(1) == nil, "showed a tooltip with every part off")
 		assert(#quests.selections == 0, "selected a quest with nothing to read")
