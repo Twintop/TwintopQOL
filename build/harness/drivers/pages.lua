@@ -1,12 +1,13 @@
 -- Builds every main window page, clicks the General and Jokes Configuration settings, runs every slash command, tells
 -- jokes in each channel /tqol joke takes, and flies the flight timer through new, timed, estimated, interrupted, and missed flights, checking the flight map's
 -- tooltips along the way and the bar and tooltips each turned off. Then sets the timer bar's lock, size, texture,
--- font, and colors, watching its preview.
+-- font, and colors, watching its preview. Last, hovers quests in the quest tracker and checks their tooltips.
 local driver = {}
 -- Desktop Lua 5.1 libraries, which the workspace's WoW runtime config leaves undefined.
 local desktop = _G --[[@as table<string, any>]]
 local debug, require = desktop.debug, desktop.require
 local taxi = require("taxi")
+local quests = require("quests")
 
 ---Runs one check and prints PASS or FAIL with the error.
 ---@param name string
@@ -33,6 +34,7 @@ end
 function driver.afterInstall()
 	local G = _G --[[@as table<string, any>]]
 	taxi.Install()
+	quests.InstallRetail()
 	-- Dropdowns keep their menu's generator, which the stubs drop, so a check can list and pick their choices.
 	local createFrame = G.CreateFrame
 	G.CreateFrame = function(frameType, ...)
@@ -511,11 +513,212 @@ local function CheckJokeChannels(ctx)
 	return failures
 end
 
+---Hovers quests in retail's tracker, checking what the tooltip shows solo, in a group, with the setting off, and
+---once a missing item arrives.
+---@param ctx table The driver context.
+---@return number failures
+local function CheckQuestTooltips(ctx)
+	local ns = ctx.ns
+	local failures = 0
+
+	---Asserts a tooltip has each of the given pieces of text.
+	local function Has(text, ...)
+		assert(text, "no tooltip showed")
+		for _, piece in ipairs({ ... }) do
+			assert(text:find(piece, 1, true), "the tooltip lacks \"" .. piece .. "\": " .. text)
+		end
+	end
+
+	failures = failures + Check("quest tooltips are off until turned on", function()
+		assert(_G.TwintopQOLSaved.questTooltip.enabled == false, "quest tooltips start on")
+		local text = quests.HoverBlock(quests.FULL)
+		assert(text == nil, "showed a tooltip before it's turned on: " .. tostring(text))
+		text = quests.HoverBlock(quests.FULL, true)
+		assert(text == nil or not text:find("Zone", 1, true), "added to the party's tooltip before it's turned on: " .. tostring(text))
+	end)
+
+	failures = failures + Check("Quest Tracker Tooltips page turns quest tooltips on", function()
+		ns.Window:Show("generalQuestTooltip")
+		for _, part in ipairs(ns.QuestTooltip.PARTS) do
+			assert(_G.TwintopQOLSaved.questTooltip.show[part] == true, part .. " doesn't start shown")
+			assert(_G["TwintopQOLQuestTooltipShow_" .. part], "no checkbox for " .. part)
+		end
+		-- The stub checkbox is never checked, so this one is made to say it was just checked.
+		local enabled = _G["TwintopQOLQuestTooltipEnabled"]
+		enabled.GetChecked = function() return true end
+		Click("TwintopQOLQuestTooltipEnabled")
+		enabled.GetChecked = nil
+		assert(_G.TwintopQOLSaved.questTooltip.enabled == true, "checking Enabled didn't turn quest tooltips on")
+		Click("TwintopQOLQuestTooltipEnabled")
+		assert(_G.TwintopQOLSaved.questTooltip.enabled == false, "unchecking Enabled didn't turn quest tooltips off")
+		ns.QuestTooltip:SetEnabled(true)
+		assert(_G.TwintopQOLSaved.questTooltip.enabled == true, "SetEnabled didn't save")
+	end)
+
+	failures = failures + Check("quest tooltip shows the zone and every reward", function()
+		quests.Select(quests.BARE)
+		quests.selections = {}
+		local text = quests.HoverBlock(quests.FULL)
+		Has(text, "The Fallen Outpost | Zone: Elwynn Forest | Experience: 1250", "Money: 123456c",
+			"Reputation", "The Severed Threads: +250", "Council of Dornogal: +75", "Stormwind: +250", "Undercity: -125",
+			"You will receive:", "Sturdy Belt", "Choose one of:", "Fine Sword", "Healing Potion x5")
+		assert(text and not text:find("Party progress", 1, true), "solo tooltip has the party's progress: " .. tostring(text))
+		assert(select(2, text:gsub("Council of Dornogal", "")) == 1, "a faction is listed twice: " .. text)
+		assert(select(2, text:gsub("The Severed Threads", "")) == 1, "a renown faction is listed twice: " .. text)
+		assert(quests.selections[1] == quests.FULL, "didn't select the hovered quest to read its factions")
+		assert(quests.GetSelection() == quests.BARE, "left quest " .. quests.GetSelection() .. " selected in the quest log")
+	end)
+
+	failures = failures + Check("quest tooltip goes under the party's progress in a group", function()
+		local text = quests.HoverBlock(quests.FULL, true)
+		Has(text, "Party progress |   | Zone: Elwynn Forest", "Experience: 1250")
+		assert(text and not text:find("The Fallen Outpost", 1, true), "the group tooltip repeats the title: " .. tostring(text))
+	end)
+
+	failures = failures + Check("quest tooltip colors the zone the player is in", function()
+		quests.HoverBlock(quests.FULL)
+		assert(not quests.IsZoneHighlighted(), "the zone is highlighted from somewhere else")
+		quests.playerMapId = 38
+		quests.HoverBlock(quests.FULL)
+		assert(quests.IsZoneHighlighted(), "the zone isn't highlighted from a cave inside it")
+		assert(quests.GetZoneColor() == "0.1,1,0.1", "the zone starts out " .. quests.GetZoneColor())
+
+		-- The page's swatch picks the color.
+		local G = _G --[[@as table<string, any>]]
+		local picker = G.ColorPickerFrame
+		local info
+		picker.SetupColorPickerAndShow = function(_, shown) info = shown end
+		picker.GetColorRGB = function() return 1, 0.5, 0 end
+		local swatch = G.TwintopQOLQuestTooltipInZoneColor
+		swatch.__scripts.OnClick(swatch)
+		assert(info and info.r == 0.1, "the picker opened on " .. tostring(info and info.r))
+		info.swatchFunc()
+		quests.HoverBlock(quests.FULL)
+		assert(quests.GetZoneColor() == "1,0.5,0", "picking orange made the zone " .. quests.GetZoneColor())
+		-- A dungeon isn't part of the zone its entrance is in, and its floors are one place.
+		quests.playerMapId = 40
+		quests.HoverBlock(quests.FULL)
+		assert(not quests.IsZoneHighlighted(), "the zone is highlighted from a dungeon entered from it")
+		quests.HoverBlock(quests.DUNGEON)
+		assert(quests.IsZoneHighlighted(), "the dungeon isn't highlighted from another of its floors")
+		quests.playerMapId = 37
+		quests.HoverBlock(quests.DUNGEON)
+		assert(not quests.IsZoneHighlighted(), "the dungeon is highlighted from the zone outside it")
+		-- Another zone of the same name, on a map of its own.
+		quests.playerMapId = 1
+		quests.playerZone = "Elwynn Forest"
+		quests.HoverBlock(quests.FULL)
+		assert(not quests.IsZoneHighlighted(), "the zone is highlighted from another zone of its name")
+		-- With no map to go by, the name decides it.
+		quests.playerMapId = nil
+		quests.HoverBlock(quests.FULL)
+		assert(quests.IsZoneHighlighted(), "the zone isn't highlighted by name when the player's map is unknown")
+		quests.playerMapId = 1
+		quests.playerZone = "Stormwind City"
+		quests.HoverBlock(quests.BARE)
+		assert(not quests.IsZoneHighlighted(), "the quest log header's zone is highlighted from somewhere else")
+		quests.playerZone = "Dun Morogh"
+		quests.HoverBlock(quests.BARE)
+		assert(quests.IsZoneHighlighted(), "the quest log header's zone isn't highlighted from inside it")
+		quests.playerZone = "Stormwind City"
+	end)
+
+	failures = failures + Check("quest tooltip falls back to the quest log header for the zone", function()
+		local text = quests.HoverBlock(quests.BARE)
+		assert(text == "A Quiet Word | Zone: Dun Morogh", "the tooltip reads " .. tostring(text))
+	end)
+
+	failures = failures + Check("quest tooltip leaves out rewards the client hides and marks a raid's zone", function()
+		local text = quests.HoverBlock(quests.HIDDEN)
+		assert(text == "What's in the Box? | Zone: |A:questlog-questtypeicon-raid:16:16|a Elwynn Forest",
+			"the tooltip reads " .. tostring(text))
+	end)
+
+	failures = failures + Check("quest tooltip fills in an item that arrives late", function()
+		local text, block = quests.HoverBlock(quests.SLOW)
+		Has(text, "Lost in Transit", "Money: 100c", "You will receive:", ns.Localization["RetrievingItemInfo"])
+		assert(quests.requested == quests.SLOW, "didn't ask for the quest's reward data")
+		quests.LoadSlowItem()
+		-- Other items arriving, however many, aren't this tooltip's and don't use up its tries.
+		for _ = 1, 20 do
+			assert(ctx.stubs.fireEvents("GET_ITEM_INFO_RECEIVED:1;true", ctx.addonName) == 0, "the event failed")
+		end
+		text = quests.GetTooltip()
+		assert(text and not text:find("Misplaced Parcel", 1, true), "another item's arrival built the tooltip again: " .. tostring(text))
+		assert(ctx.stubs.fireEvents("GET_ITEM_INFO_RECEIVED:555;true", ctx.addonName) == 0, "the event failed")
+		text = quests.GetTooltip()
+		Has(text, "Lost in Transit", "Misplaced Parcel")
+		assert(_G.GameTooltip:GetOwner() == block, "the tooltip moved off the quest")
+
+		-- With nothing left to wait for, later events leave the tooltip alone.
+		_G.GameTooltip:SetOwner(block, "ANCHOR_NONE")
+		ctx.stubs.fireEvents("QUEST_LOG_UPDATE", ctx.addonName)
+		assert(quests.GetTooltip() == "", "a finished tooltip was built again: " .. tostring(quests.GetTooltip()))
+	end)
+
+	failures = failures + Check("quest tooltip fills in a late item under the party's progress", function()
+		quests.UnloadSlowItem()
+		local text = quests.HoverBlock(quests.SLOW, true)
+		Has(text, "Party progress", ns.Localization["RetrievingItemInfo"])
+		quests.LoadSlowItem()
+		ctx.stubs.fireEvents("GET_ITEM_INFO_RECEIVED:555;true", ctx.addonName)
+		text = quests.GetTooltip()
+		Has(text, "Party progress |   | Zone: Dun Morogh | Money: 100c", "Misplaced Parcel")
+		assert(text and select(2, text:gsub("Party progress", "")) == 1, "the party's progress is there twice: " .. tostring(text))
+	end)
+
+	failures = failures + Check("quest tooltip shows up once a quest with nothing to show gets its rewards", function()
+		local text, block = quests.HoverBlock(quests.LATE)
+		assert(text == nil, "showed a tooltip with nothing in it: " .. tostring(text))
+		assert(quests.requested == quests.LATE, "didn't ask for the quest's reward data")
+		quests.LoadLateRewards()
+		ctx.stubs.fireEvents("QUEST_LOG_UPDATE", ctx.addonName)
+		text = quests.GetTooltip()
+		assert(text == "Sealed Orders | Money: 250c", "the tooltip reads " .. tostring(text))
+		assert(_G.GameTooltip:GetOwner() == block, "the tooltip isn't on the quest")
+	end)
+
+	failures = failures + Check("quest tooltip shows only the parts left on", function()
+		local show = _G.TwintopQOLSaved.questTooltip.show
+		-- The stub checkbox isn't checked, so a click turns its part off.
+		Click("TwintopQOLQuestTooltipShow_money")
+		Click("TwintopQOLQuestTooltipShow_reputation")
+		Click("TwintopQOLQuestTooltipShow_choices")
+		quests.selections = {}
+		local text = quests.HoverBlock(quests.FULL)
+		Has(text, "Zone: Elwynn Forest", "Experience: 1250", "You will receive:", "Sturdy Belt")
+		for _, piece in ipairs({ "Money", "Reputation", "Stormwind", "Choose one of:", "Fine Sword" }) do
+			assert(text and not text:find(piece, 1, true), "the tooltip still has \"" .. piece .. "\": " .. tostring(text))
+		end
+		assert(#quests.selections == 0, "selected a quest with reputation off")
+
+		for _, part in ipairs(ns.QuestTooltip.PARTS) do
+			show[part] = false
+		end
+		assert(quests.HoverBlock(quests.FULL) == nil, "showed a tooltip with every part off")
+		text = quests.HoverBlock(quests.FULL, true)
+		assert(text == "Party progress", "added to the party's tooltip with every part off: " .. tostring(text))
+		show.zone = true
+		text = quests.HoverBlock(quests.FULL)
+		assert(text == "The Fallen Outpost | Zone: Elwynn Forest", "the tooltip reads " .. tostring(text))
+		for _, part in ipairs(ns.QuestTooltip.PARTS) do
+			show[part] = true
+		end
+	end)
+
+	failures = failures + Check("quest tooltips turn off again", function()
+		ns.QuestTooltip:SetEnabled(false)
+		assert(quests.HoverBlock(quests.FULL) == nil, "showed a tooltip while off")
+	end)
+
+	return failures
+end
+
 function driver.afterEvents(ctx)
 	local ns = ctx.ns
 	local failures = 0
 
-	for _, key in ipairs({ "generalGeneral", "generalFlightTimer", "jokesConfig", "jokesList", "talents", "about" }) do
+	for _, key in ipairs({ "generalGeneral", "generalFlightTimer", "generalQuestTooltip", "jokesConfig", "jokesList", "talents", "about" }) do
 		failures = failures + Check("page " .. key, function()
 			ns.Window:Show(key)
 		end)
@@ -556,6 +759,7 @@ function driver.afterEvents(ctx)
 
 	failures = failures + CheckFlightTimer(ctx)
 	failures = failures + CheckTimerBar(ctx)
+	failures = failures + CheckQuestTooltips(ctx)
 
 	return failures
 end

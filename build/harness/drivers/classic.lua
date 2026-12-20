@@ -1,12 +1,14 @@
 -- Loads the addon as a talent tab client, Classic Era or The Burning Crusade Classic by the interface number smoke.ps1
 -- passes: checks the flavor flags and rank spell table, builds every main window page, and checks the Talents page reads
 -- the talent tabs, picks each talent's spell from the table, exports the tab columns, and shows the talent tooltip. Also
--- flies the flight timer through a flight with a stop on the way, and checks the flight master window's tooltips.
+-- flies the flight timer through a flight with a stop on the way, checks the flight master window's tooltips, and
+-- hovers the quests of the old quest tracker.
 local driver = {}
 -- Desktop Lua 5.1 libraries, which the workspace's WoW runtime config leaves undefined.
 local desktop = _G --[[@as table<string, any>]]
 local debug, require = desktop.debug, desktop.require
 local taxi = require("taxi")
+local quests = require("quests")
 
 -- Of the stubs' six talents, these two get a learned rank 2 and an unlearned rank 0; the rest stay at rank 1.
 local LEARNED_TALENT = 121
@@ -47,6 +49,7 @@ end
 function driver.afterInstall()
 	local G = _G --[[@as table<string, any>]]
 	taxi.Install()
+	quests.InstallClassic()
 	local getTalentInfo = G.C_SpecializationInfo.GetTalentInfo
 	G.C_SpecializationInfo.GetTalentInfo = function(query)
 		talentQueries = talentQueries + 1
@@ -82,7 +85,7 @@ function driver.afterEvents(ctx)
 		assert(ranks[134] and ranks[134][1] == expected, "talent 134's rank 1 is " .. tostring(ranks[134] and ranks[134][1]))
 	end)
 
-	for _, key in ipairs({ "generalGeneral", "generalFlightTimer", "jokesConfig", "jokesList", "talents", "about" }) do
+	for _, key in ipairs({ "generalGeneral", "generalFlightTimer", "generalQuestTooltip", "jokesConfig", "jokesList", "talents", "about" }) do
 		failures = failures + Check("page " .. key, function()
 			ns.Window:Show(key)
 		end)
@@ -135,6 +138,73 @@ function driver.afterEvents(ctx)
 		assert(text:find("Menethil Harbor", 1, true) and text:find("Flight time: 0:45", 1, true), "the tooltip reads " .. text)
 		text = taxi.HoverButton(taxi.DIRECT)
 		assert(not text:find("Flight time", 1, true), "an untimed route has a time: " .. text)
+	end)
+
+	failures = failures + Check("quest tooltips are off until turned on", function()
+		assert(_G.TwintopQOLSaved.questTooltip.enabled == false, "quest tooltips start on")
+		QuestWatch_Update()
+		assert(#quests.GetOverlays() == 0, "the tracker's quests can be hovered before it's turned on")
+	end)
+
+	failures = failures + Check("quest tooltips cover each quest the tracker shows", function()
+		ns.QuestTooltip:SetEnabled(true)
+		local overlays = quests.GetOverlays()
+		-- The quest with no objectives has no lines in the tracker.
+		assert(#overlays == 2, "expected 2 hoverable quests, got " .. #overlays)
+		assert(overlays[1].logIndex == quests.WOLVES and overlays[2].logIndex == quests.MILITIA,
+			"the frames are over quests " .. tostring(overlays[1].logIndex) .. " and " .. tostring(overlays[2].logIndex))
+		-- A title line and a line per objective each: two objectives, then one.
+		local first, last = quests.GetOverlayLines(1)
+		assert(first == 1 and last == 3, "the first quest's frame runs from line " .. tostring(first) .. " to " .. tostring(last))
+		first, last = quests.GetOverlayLines(2)
+		assert(first == 4 and last == 5, "the second quest's frame runs from line " .. tostring(first) .. " to " .. tostring(last))
+	end)
+
+	failures = failures + Check("quest tooltip shows the zone and rewards", function()
+		quests.Select(quests.MILITIA)
+		quests.selections = {}
+		local text = assert(quests.HoverWatch(1), "no tooltip showed")
+		for _, piece in ipairs({ "Wolves at the Door", "Zone: Elwynn Forest", "Experience: 450", "Money: 1250c",
+			"You will receive:", "Wolf Pelt Cloak", "Choose one of:", "Sharp Dagger" }) do
+			assert(text:find(piece, 1, true), "the tooltip lacks \"" .. piece .. "\": " .. text)
+		end
+		assert(not text:find("Reputation", 1, true), "shows reputation, which this client can't give: " .. text)
+		assert(quests.selections[1] == quests.WOLVES, "didn't select the hovered quest")
+		assert(quests.GetSelection() == quests.MILITIA, "left quest " .. quests.GetSelection() .. " selected in the quest log")
+	end)
+
+	failures = failures + Check("quest tooltip shows only the parts left on", function()
+		local show = _G.TwintopQOLSaved.questTooltip.show
+		show.zone, show.items = false, false
+		local text = assert(quests.HoverWatch(1), "no tooltip showed")
+		assert(text:find("Experience: 450", 1, true) and text:find("Sharp Dagger", 1, true), "the tooltip reads " .. text)
+		assert(not text:find("Zone", 1, true) and not text:find("Wolf Pelt Cloak", 1, true), "the tooltip reads " .. text)
+		for _, part in ipairs(ns.QuestTooltip.PARTS) do
+			show[part] = false
+		end
+		-- Reputation has no checkbox on this client and stays on, but there's no asking for it.
+		show.reputation = true
+		quests.selections = {}
+		assert(quests.HoverWatch(1) == nil, "showed a tooltip with every part off")
+		assert(#quests.selections == 0, "selected a quest with nothing to read")
+		for _, part in ipairs(ns.QuestTooltip.PARTS) do
+			show[part] = true
+		end
+	end)
+
+	failures = failures + Check("quest tooltip follows the tracker's order past a quest it skips", function()
+		local text = quests.HoverWatch(2)
+		assert(text == "The People's Militia | Zone: Westfall (Dungeon) | Money: 300c", "the tooltip reads " .. tostring(text))
+		assert(not quests.IsZoneHighlighted(), "the zone is highlighted from somewhere else")
+		quests.playerZone = "Westfall"
+		quests.HoverWatch(2)
+		assert(quests.IsZoneHighlighted(), "the zone isn't highlighted from inside it")
+		quests.playerZone = "Stormwind City"
+	end)
+
+	failures = failures + Check("quest tooltips turn off again", function()
+		ns.QuestTooltip:SetEnabled(false)
+		assert(#quests.GetOverlays() == 0, "the tracker's quests can still be hovered")
 	end)
 
 	return failures

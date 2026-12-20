@@ -147,6 +147,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         end
         TwintopQOLSaved.news.lastUpdate = TwintopQOLSaved.news.lastUpdate or ""
         TwintopQOL.ReadyCheck:Init()
+        TwintopQOL.QuestTooltip:Init()
         TwintopQOL.Jokes:Init()
         -- Both settings above started out as silly mode; it's carried over now.
         TwintopQOLSaved.sillyEnabled = nil

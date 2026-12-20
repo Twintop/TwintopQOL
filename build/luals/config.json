@@ -47,7 +47,18 @@
             "ERR_NOT_IN_GROUP",
             "ERR_NOT_IN_RAID",
             "ERR_NOT_IN_INSTANCE_GROUP",
-            "ERR_GUILD_PLAYER_NOT_IN_GUILD"
+            "ERR_GUILD_PLAYER_NOT_IN_GUILD",
+            "RETRIEVING_ITEM_INFO",
+            "ITEM_QUALITY_COLORS",
+            "QuestWatchFrame",
+            "QuestWatch_Update",
+            "GetNumQuestWatches",
+            "GetQuestIndexForWatch",
+            "GetQuestLogTitle",
+            "GetQuestLogSelection",
+            "SelectQuestLogEntry",
+            "GetFactionInfoByID",
+            "GetQuestTagInfo"
         ]
     },
     "type": {

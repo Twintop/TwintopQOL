@@ -23,5 +23,6 @@ L["ErrNotInGroup"] = ERR_NOT_IN_GROUP
 L["ErrNotInRaid"] = ERR_NOT_IN_RAID
 L["ErrNotInInstanceGroup"] = ERR_NOT_IN_INSTANCE_GROUP
 L["ErrNotInGuild"] = ERR_GUILD_PLAYER_NOT_IN_GUILD
+L["RetrievingItemInfo"] = RETRIEVING_ITEM_INFO
 
 TwintopQOL.Localization = L

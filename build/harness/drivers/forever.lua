@@ -71,7 +71,7 @@ function driver.afterEvents(ctx)
 		assert(actual == expected, "got " .. actual)
 	end)
 
-	for _, key in ipairs({ "generalGeneral", "generalFlightTimer", "jokesConfig", "jokesList", "talents", "about" }) do
+	for _, key in ipairs({ "generalGeneral", "generalFlightTimer", "generalQuestTooltip", "jokesConfig", "jokesList", "talents", "about" }) do
 		failures = failures + Check("page " .. key, function()
 			ns.Window:Show(key)
 		end)
